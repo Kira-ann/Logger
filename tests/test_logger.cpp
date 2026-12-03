@@ -1,5 +1,4 @@
 #include <gtest/gtest.h>
-
 #include <atomic>
 #include <chrono>
 #include <filesystem>
@@ -63,7 +62,8 @@ protected:
 
 TEST_F(LoggerTest, WritesMessageWithTimestampLevelAndText) {
     {
-        Logger logger(LogLevel::DEBUG, tmp_.path_string(), false);
+        LoggerConfig config (LogLevel::DEBUG, tmp_.path_string(), false, 100, 100);
+        Logger logger(config);
         ASSERT_TRUE(logger.is_valid());
         logger.log("hello world", LogLevel::INFO);
     }
@@ -77,7 +77,8 @@ TEST_F(LoggerTest, WritesMessageWithTimestampLevelAndText) {
 
 TEST_F(LoggerTest, FiltersMessagesBelowDefaultLevel) {
     {
-        Logger logger(LogLevel::WARN, tmp_.path_string(), false);
+        LoggerConfig config (LogLevel::WARN, tmp_.path_string(), false, 100, 100);
+        Logger logger(config);
         logger.log("debug message", LogLevel::DEBUG);
         logger.log("info message",  LogLevel::INFO);
         logger.log("warn message",  LogLevel::WARN);
@@ -92,7 +93,8 @@ TEST_F(LoggerTest, FiltersMessagesBelowDefaultLevel) {
 
 TEST_F(LoggerTest, UsesDefaultLevelWhenLevelIsOmitted) {
     {
-        Logger logger(LogLevel::WARN, tmp_.path_string(), false);
+        LoggerConfig config (LogLevel::WARN, tmp_.path_string(), false, 100, 100);
+        Logger logger(config);
         logger.log("something", std::nullopt);
     }
 
@@ -103,7 +105,8 @@ TEST_F(LoggerTest, UsesDefaultLevelWhenLevelIsOmitted) {
 
 TEST_F(LoggerTest, SetDefaultLevelLowersThreshold) {
     {
-        Logger logger(LogLevel::ERROR, tmp_.path_string(), false);
+        LoggerConfig config (LogLevel::ERROR, tmp_.path_string(), false, 100, 100);
+        Logger logger(config);
         logger.log("before", LogLevel::INFO);   // отсечётся
         logger.set_default_level(LogLevel::INFO);
         logger.log("after", LogLevel::INFO);    // запишется
@@ -116,7 +119,8 @@ TEST_F(LoggerTest, SetDefaultLevelLowersThreshold) {
 
 TEST_F(LoggerTest, SetDefaultLevelRaisesThreshold) {
     {
-        Logger logger(LogLevel::DEBUG, tmp_.path_string(), false);
+        LoggerConfig config (LogLevel::DEBUG, tmp_.path_string(), false, 100, 100);
+        Logger logger(config);
         logger.log("info before", LogLevel::INFO);  // запишется
         logger.set_default_level(LogLevel::ERROR);
         logger.log("info after", LogLevel::INFO);   // отсечётся
@@ -135,7 +139,8 @@ TEST_F(LoggerTest, TruncateModeClearsExistingContent) {
         out << "old line\n";
     }
     {
-        Logger logger(LogLevel::DEBUG, tmp_.path_string(), false);
+        LoggerConfig config (LogLevel::DEBUG, tmp_.path_string(), false, 100, 100);
+        Logger logger(config);
         logger.log("new line", LogLevel::INFO);
     }
 
@@ -150,7 +155,8 @@ TEST_F(LoggerTest, AppendModePreservesExistingContent) {
         out << "old line\n";
     }
     {
-        Logger logger(LogLevel::DEBUG, tmp_.path_string(), true);
+        LoggerConfig config (LogLevel::DEBUG, tmp_.path_string(), true, 100, 100);
+        Logger logger(config);
         logger.log("new line", LogLevel::INFO);
     }
 
@@ -165,14 +171,16 @@ TEST_F(LoggerTest, InvalidPathMakesLoggerInvalid) {
     std::error_code ec;
     std::filesystem::remove_all(bad_dir, ec);
 
-    Logger logger(LogLevel::INFO, (bad_dir / "log.txt").string(), false);
+    LoggerConfig config (LogLevel::INFO, (bad_dir / "log.txt").string(), false, 100, 100);
+    Logger logger(config);
     EXPECT_FALSE(logger.is_valid());
 }
 
 TEST_F(LoggerTest, PreservesOrderFromSingleThread) {
     constexpr int kCount = 100;
     {
-        Logger logger(LogLevel::DEBUG, tmp_.path_string(), false);
+        LoggerConfig config (LogLevel::DEBUG, tmp_.path_string(), false, 100, 100);
+        Logger logger(config);
         for (int i = 0; i < kCount; ++i) {
             logger.log("msg_" + std::to_string(i), LogLevel::INFO);
         }
@@ -188,11 +196,12 @@ TEST_F(LoggerTest, PreservesOrderFromSingleThread) {
 TEST_F(LoggerTest, DestructorDoesNotLoseQueuedMessages) {
     constexpr int kCount = 1000;
     {
-        Logger logger(LogLevel::DEBUG, tmp_.path_string(), false);
+        LoggerConfig config (LogLevel::DEBUG, tmp_.path_string(), false, 0, 100);
+        Logger logger(config);
         for (int i = 0; i < kCount; ++i) {
             logger.log("msg_" + std::to_string(i), LogLevel::INFO);
         }
-    } // сразу уничтожение, очередь не пустая
+    }
 
     EXPECT_EQ(ReadLines(tmp_.path()).size(), static_cast<size_t>(kCount));
 }
@@ -203,7 +212,8 @@ TEST_F(LoggerTest, ConcurrentWritersDoNotLoseOrDuplicateMessages) {
 
     std::set<std::string> expected;
     {
-        Logger logger(LogLevel::DEBUG, tmp_.path_string(), false);
+        LoggerConfig config (LogLevel::DEBUG, tmp_.path_string(), false, 0, 100);
+        Logger logger(config);
         std::vector<std::thread> workers;
         for (int t = 0; t < kThreads; ++t) {
             for (int i = 0; i < kPerThread; ++i) {
@@ -232,7 +242,8 @@ TEST_F(LoggerTest, ConcurrentWritersDoNotLoseOrDuplicateMessages) {
 }
 
 TEST_F(LoggerTest, MessageIsVisibleBeforeLoggerDestruction) {
-    Logger logger(LogLevel::DEBUG, tmp_.path_string(), false);
+    LoggerConfig config (LogLevel::DEBUG, tmp_.path_string(), false, 100, 1);
+    Logger logger(config);
     ASSERT_TRUE(logger.is_valid());
 
     logger.log("already here", LogLevel::INFO);
@@ -244,11 +255,28 @@ TEST_F(LoggerTest, MessageIsVisibleBeforeLoggerDestruction) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
 
-    std::error_code ec;
-    std::cerr << "DEBUG: file size = "
-              << std::filesystem::file_size(tmp_.path(), ec)
-              << ", error = " << ec.message() << '\n';
-
     ASSERT_EQ(lines.size(), 1u);
     EXPECT_NE(lines[0].find("already here"), std::string::npos);
+}
+
+TEST_F(LoggerTest, WrittenLinesPlusDroppedMessagesEqualSentMessages) {
+    constexpr int kCount = 10000;
+    std::size_t dropped = 0;
+
+    {
+        LoggerConfig config(LogLevel::DEBUG, tmp_.path_string(), false, 10, 1);
+        Logger logger(config);
+        ASSERT_TRUE(logger.is_valid());
+
+        for (int i = 0; i < kCount; ++i) {
+            logger.log("counter_msg_" + std::to_string(i), LogLevel::INFO);
+        }
+
+        dropped = logger.get_dropped_messages();
+    }
+
+    auto lines = ReadLines(tmp_.path());
+
+    EXPECT_GT(dropped, std::size_t{0});
+    EXPECT_EQ(lines.size() + dropped, static_cast<std::size_t>(kCount));
 }

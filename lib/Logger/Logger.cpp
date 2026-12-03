@@ -2,13 +2,15 @@
 
 bool Logger::is_valid() const {return valid_;}
 
-Logger::Logger(LogLevel input_level, std::string filename, bool input_append){
-    if (input_append){
-        file_.open(filename, std::ios::app);
-    } else {file_.open(filename);}
+Logger::Logger(LoggerConfig config) : mes_queue_(config.queue_capacity), curr_log_level_(config.default_level), flush_threshold_(config.flush_threshold) {
+    if (config.append){
+        file_.open(config.filename, std::ios::app);
+    } 
+    else {file_.open(config.filename);}
     if (!file_.is_open()){valid_ = false; return;}
-    curr_log_level_ = input_level;
-    writer = std::jthread([this](){
+    
+    writer = std::jthread([this]() { 
+        std::size_t pending = 0;
         while(true){
             auto result = mes_queue_.pop(token_);
             if (result){
@@ -17,16 +19,20 @@ Logger::Logger(LogLevel input_level, std::string filename, bool input_append){
                 auto level = result.value().level;
                 auto text = result.value().text;
                 file_ << "[" << time << "] [" << toString(level)  << "] " << text << '\n';
-                file_.flush();
+                pending++;
+                if (pending >= flush_threshold_ || level == LogLevel::ERROR){
+                    file_.flush();
+                    pending = 0;
+                }
             }
             else {break;}
         } 
+        file_.flush(); // сброс в самом конце = всегда
     });
 }
 
 Logger::~Logger(){
     source_.request_stop(); 
-    // ?? очередь пустая, файл закрывать не надо - хз что чистить - пустой пусть будет
 }
 
 void Logger::set_default_level(LogLevel input_level){
@@ -35,6 +41,7 @@ void Logger::set_default_level(LogLevel input_level){
 }
 
 void Logger::log(const std::string& text, std::optional<LogLevel> level){
+    if (!valid_) return;
     LogLevel curr_level;
     {   
         std::lock_guard<std::mutex> lock(mutex_logger_);
@@ -44,10 +51,15 @@ void Logger::log(const std::string& text, std::optional<LogLevel> level){
     if (level){msg_level = level.value();}
     else {msg_level = curr_level;}
     if (msg_level >= curr_level){
-        mes_queue_.push({
+        bool result_push = mes_queue_.push({
             .time = std::chrono::system_clock::now(),
             .text = text,
             .level = msg_level
         });
+        if (!result_push) {dropped_messages_++;}
     }
+}
+
+std::size_t Logger::get_dropped_messages () const {
+    return dropped_messages_;
 }

@@ -5,8 +5,8 @@
 #include "../lib/Logger/Logger.h"
 
 
-int main(int argc, char *argv[]) { // тип всех аргументов - строки [filename level mode]
-    if (argc != 4) return 1;
+int main(int argc, char *argv[]) { // тип всех аргументов - строки [filename level mode queue_capacity flush_threshold]
+    if (argc != 6) return 1;
     auto level = toLevel(argv[2]);
     if (level){
         bool append;
@@ -14,7 +14,9 @@ int main(int argc, char *argv[]) { // тип всех аргументов - с�
         else if (std::string(argv[3]) == "append") {append = 1;} 
         else {return 1;}
 
-        Logger now(level.value(), argv[1], append);
+        LoggerConfig currentConfig(level.value(), argv[1], append, static_cast<std::size_t>(std::stoull(argv[4])), static_cast<std::size_t>(std::stoull(argv[5])));
+
+        Logger now(currentConfig);
         if (!now.is_valid()){
             std::cerr << "Failed to open " << argv[1] << std::endl;
             return 1;}

@@ -1,12 +1,17 @@
 #include "BlockingQueue.h"
 #include <utility>
 
-void BlockingQueue::push(const LogMessage& curr_msg){
+bool BlockingQueue::push(const LogMessage& curr_msg){
+    bool pushed;
     {
         std::lock_guard<std::mutex> lock(mutex_queue_);
-        q.push(curr_msg);
+        if (q.size() < capacity_ || capacity_ == 0){
+            q.push(curr_msg);
+            pushed = true;
+        } else pushed = false;
     }
-    cv_.notify_one();
+    if (pushed) cv_.notify_one();
+    return pushed;
 }
 
 std::optional<LogMessage> BlockingQueue::pop(std::stop_token st){

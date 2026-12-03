@@ -23,7 +23,7 @@ LogMessage MakeMessage(std::string text, LogLevel level = LogLevel::INFO) {
 } // namespace
 
 TEST(BlockingQueueTest, PushThenPopReturnsSameMessage) {
-    BlockingQueue queue;
+    BlockingQueue queue (100);
     queue.push(MakeMessage("hello", LogLevel::WARN));
 
     std::stop_source source;
@@ -35,7 +35,7 @@ TEST(BlockingQueueTest, PushThenPopReturnsSameMessage) {
 }
 
 TEST(BlockingQueueTest, PopPreservesFifoOrder) {
-    BlockingQueue queue;
+    BlockingQueue queue (100);
     queue.push(MakeMessage("first"));
     queue.push(MakeMessage("second"));
     queue.push(MakeMessage("third"));
@@ -47,7 +47,7 @@ TEST(BlockingQueueTest, PopPreservesFifoOrder) {
 }
 
 TEST(BlockingQueueTest, PopReturnsNulloptOnStopWhenQueueIsEmpty) {
-    BlockingQueue queue;
+    BlockingQueue queue (100);
     std::stop_source source;
     source.request_stop();
 
@@ -56,7 +56,7 @@ TEST(BlockingQueueTest, PopReturnsNulloptOnStopWhenQueueIsEmpty) {
 
 // Фиксирует текущее поведение: остановка не выбрасывает уже лежащие сообщения.
 TEST(BlockingQueueTest, PopDrainsQueuedMessagesAfterStop) {
-    BlockingQueue queue;
+    BlockingQueue queue (100);
     queue.push(MakeMessage("a"));
     queue.push(MakeMessage("b"));
 
@@ -71,7 +71,7 @@ TEST(BlockingQueueTest, PopDrainsQueuedMessagesAfterStop) {
 TEST(BlockingQueueTest, PopBlocksUntilPush) {
     using namespace std::chrono_literals;
 
-    BlockingQueue queue;
+    BlockingQueue queue (100);
     std::stop_source source;
 
     auto future = std::async(std::launch::async, [&] {
@@ -88,7 +88,7 @@ TEST(BlockingQueueTest, PopBlocksUntilPush) {
 }
 
 TEST(BlockingQueueTest, ConcurrentProducersDoNotLoseMessages) {
-    BlockingQueue queue;
+    BlockingQueue queue (2500);
     constexpr int kProducers = 4;
     constexpr int kPerProducer = 250;
     constexpr int kTotal = kProducers * kPerProducer;
@@ -111,4 +111,59 @@ TEST(BlockingQueueTest, ConcurrentProducersDoNotLoseMessages) {
         seen.insert(msg->text);
     }
     EXPECT_EQ(seen.size(), static_cast<size_t>(kTotal));
+}
+
+TEST(BlockingQueueTest, PushReturnsFalseWhenQueueIsFull) {
+    BlockingQueue queue(2);
+
+    EXPECT_TRUE(queue.push(MakeMessage("first")));
+    EXPECT_TRUE(queue.push(MakeMessage("second")));
+    EXPECT_FALSE(queue.push(MakeMessage("third")));
+}
+
+TEST(BlockingQueueTest, PushSucceedsAgainAfterPopFreesSpace) {
+    BlockingQueue queue(2);
+
+    ASSERT_TRUE(queue.push(MakeMessage("first")));
+    ASSERT_TRUE(queue.push(MakeMessage("second")));
+    ASSERT_FALSE(queue.push(MakeMessage("third")));
+
+    std::stop_source source;
+    auto token = source.get_token();
+
+    auto first = queue.pop(token);
+    ASSERT_TRUE(first.has_value());
+    EXPECT_EQ(first->text, "first");
+
+    // Одно место освободилось — новое сообщение снова принимается.
+    EXPECT_TRUE(queue.push(MakeMessage("third")));
+
+    auto second = queue.pop(token);
+    ASSERT_TRUE(second.has_value());
+    EXPECT_EQ(second->text, "second");
+
+    auto third = queue.pop(token);
+    ASSERT_TRUE(third.has_value());
+    EXPECT_EQ(third->text, "third");
+
+    // Отклонённое сообщение не должно было тайком остаться в очереди.
+    source.request_stop();
+    EXPECT_FALSE(queue.pop(token).has_value());
+}
+
+TEST(BlockingQueueTest, ZeroCapacityMeansUnlimitedQueue) {
+    BlockingQueue queue(0);
+    constexpr int kCount = 1000;
+
+    for (int i = 0; i < kCount; ++i) {
+        ASSERT_TRUE(queue.push(MakeMessage("msg_" + std::to_string(i))))
+            << "failed at i = " << i;
+    }
+
+    std::stop_source source;
+    for (int i = 0; i < kCount; ++i) {
+        auto msg = queue.pop(source.get_token());
+        ASSERT_TRUE(msg.has_value());
+        EXPECT_EQ(msg->text, "msg_" + std::to_string(i));
+    }
 }
