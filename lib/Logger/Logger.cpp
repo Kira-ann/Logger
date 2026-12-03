@@ -9,10 +9,10 @@ Logger::Logger(LoggerConfig config) : mes_queue_(config.queue_capacity), curr_lo
     else {file_.open(config.filename);}
     if (!file_.is_open()){valid_ = false; return;}
     
-    writer = std::jthread([this]() { 
+    writer = std::jthread([this](std::stop_token st) { 
         std::size_t pending = 0;
         while(true){
-            auto result = mes_queue_.pop(token_);
+            auto result = mes_queue_.pop(st);
             if (result){
                 auto time = std::format("{:%Y-%m-%d %H:%M:%S}", 
                 std::chrono::floor<std::chrono::seconds>(result.value().time));
@@ -31,9 +31,7 @@ Logger::Logger(LoggerConfig config) : mes_queue_(config.queue_capacity), curr_lo
     });
 }
 
-Logger::~Logger(){
-    source_.request_stop(); 
-}
+Logger::~Logger() = default;
 
 void Logger::set_default_level(LogLevel input_level){
     std::lock_guard<std::mutex> lock(mutex_logger_);

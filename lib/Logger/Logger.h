@@ -30,9 +30,7 @@ class Logger {
     std::atomic<std::size_t> dropped_messages_{0};
     const std::size_t flush_threshold_; // Если 0 - буфера нет, значит записываем каждое сообщение сразу
 
-    //для потоков
-    std::stop_source source_; // создание сигнализатора, что потоку - обработчику пока прекращать работу
-    std::stop_token token_ = source_.get_token();
+    // поток - писатель
     std::jthread writer;
 
     public:
