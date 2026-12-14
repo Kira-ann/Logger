@@ -280,3 +280,44 @@ TEST_F(LoggerTest, WrittenLinesPlusDroppedMessagesEqualSentMessages) {
     EXPECT_GT(dropped, std::size_t{0});
     EXPECT_EQ(lines.size() + dropped, static_cast<std::size_t>(kCount));
 }
+
+TEST_F(LoggerTest, FlushesWhenBatchThresholdReached) {
+    LoggerConfig config(LogLevel::DEBUG, tmp_.path_string(), false, 100, 2);
+    Logger logger(config);
+    ASSERT_TRUE(logger.is_valid());
+
+    logger.log("first message", LogLevel::INFO);
+    logger.log("second message", LogLevel::INFO);
+
+    std::vector<std::string> lines;
+    for (int i = 0; i < 200; ++i) {
+        lines = ReadLines(tmp_.path());
+        if (lines.size() == 2u) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+
+    ASSERT_EQ(lines.size(), 2u);
+    EXPECT_NE(lines[0].find("first message"), std::string::npos);
+    EXPECT_NE(lines[1].find("second message"), std::string::npos);
+}
+
+TEST_F(LoggerTest, ErrorLevelForcesImmediateFlushRegardlessOfThreshold) {
+    // Порог сброса огромный (1000 сообщений)
+    LoggerConfig config(LogLevel::DEBUG, tmp_.path_string(), false, 100, 1000);
+    Logger logger(config);
+    ASSERT_TRUE(logger.is_valid());
+
+    logger.log("info message before error", LogLevel::INFO);
+    logger.log("critical failure", LogLevel::ERROR);
+
+    std::vector<std::string> lines;
+    for (int i = 0; i < 200; ++i) {
+        lines = ReadLines(tmp_.path());
+        if (lines.size() == 2u) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+
+    ASSERT_EQ(lines.size(), 2u);
+    EXPECT_NE(lines[0].find("info message before error"), std::string::npos);
+    EXPECT_NE(lines[1].find("critical failure"), std::string::npos);
+}

@@ -13,4 +13,4 @@ enum class LogLevel : std::uint8_t {
 };
 
 std::string_view toString(LogLevel status);
-std::optional<LogLevel> toLevel(const std::string& input_str);
+std::optional<LogLevel> toLevel(std::string_view input_str);

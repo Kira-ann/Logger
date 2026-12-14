@@ -10,7 +10,7 @@ std::string_view toString(LogLevel status){
     }
 }
 
-std::optional<LogLevel> toLevel(const std::string& input_str){
+std::optional<LogLevel> toLevel(std::string_view input_str){
     if (input_str == "DEBUG") return LogLevel::DEBUG;
     if (input_str == "INFO") return LogLevel::INFO;
     if (input_str == "WARN") return LogLevel::WARN;

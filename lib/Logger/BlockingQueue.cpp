@@ -1,12 +1,12 @@
 #include "BlockingQueue.h"
 #include <utility>
 
-bool BlockingQueue::push(const LogMessage& curr_msg){
-    bool pushed;
+bool BlockingQueue::push(LogMessage curr_msg){
+    bool pushed = false;
     {
         std::lock_guard<std::mutex> lock(mutex_queue_);
         if (q.size() < capacity_ || capacity_ == 0){
-            q.push(curr_msg);
+            q.push(std::move(curr_msg));
             pushed = true;
         } else pushed = false;
     }

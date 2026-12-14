@@ -23,6 +23,6 @@ class BlockingQueue{
 
     public:
     explicit BlockingQueue(std::size_t input_capacity) : capacity_(input_capacity) {};
-    bool push(const LogMessage& curr_msg);
+    bool push(LogMessage curr_msg);
     std::optional<LogMessage> pop(std::stop_token st);
 };

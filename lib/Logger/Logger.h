@@ -36,13 +36,13 @@ class Logger {
     public:
     bool is_valid() const;
 
-    Logger(LoggerConfig config);
+    Logger(const LoggerConfig& config);
 
     ~Logger();
 
     void set_default_level(LogLevel input_level);
 
-    void log(const std::string& text, std::optional<LogLevel> level);
+    void log(std::string text, std::optional<LogLevel> level);
 
     std::size_t get_dropped_messages () const;
 };
